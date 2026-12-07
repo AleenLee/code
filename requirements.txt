@@ -1,0 +1,21 @@
+# 依赖清单
+
+# ---- 第 1~2 步：采集 ----
+requests
+beautifulsoup4
+lxml
+openpyxl
+
+# ---- 第 3 步：批处理 ----
+pyspark
+
+# ---- 第 5~6 步：建模 + Kafka ----
+scikit-learn
+kafka-python
+
+# ---- 第 6~7 步：实时写 MySQL + 后端 ----
+pymysql
+fastapi
+uvicorn[standard]
+
+# 说明：PyTorch 仅在最后有余力时安装（NCF 为选做，一人做可跳过）
