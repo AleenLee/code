@@ -7,5 +7,6 @@ __pycache__/
 data/sample/*.zip
 data/sample/*.xlsx
 data/sample/online_retail_year1.csv
+data/feature/
 model/artifacts/*
 !model/artifacts/.gitkeep
