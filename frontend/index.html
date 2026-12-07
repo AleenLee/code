@@ -10,30 +10,34 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
     #app { display: flex; min-height: 100vh; }
-    .sidebar { width: 220px; background: #1f2937; color: #fff; padding: 20px 0; flex-shrink: 0; }
-    .sidebar h1 { font-size: 16px; padding: 0 20px 20px; border-bottom: 1px solid #374151; margin-bottom: 12px; }
-    .sidebar .menu-item { padding: 12px 20px; cursor: pointer; font-size: 14px; color: #d1d5db; }
+    .sidebar { width: 200px; background: #1f2937; color: #fff; padding: 20px 0; flex-shrink: 0; }
+    .sidebar h1 { font-size: 15px; padding: 0 20px 20px; border-bottom: 1px solid #374151; margin-bottom: 12px; }
+    .sidebar .menu-item { padding: 11px 20px; cursor: pointer; font-size: 13px; color: #d1d5db; }
     .sidebar .menu-item:hover { background: #374151; }
     .sidebar .menu-item.active { background: #2563eb; color: #fff; }
     .content { flex: 1; padding: 24px; overflow-y: auto; }
     .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
     .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
     .card .label { font-size: 13px; color: #6b7280; }
-    .card .value { font-size: 28px; font-weight: 600; color: #111827; margin-top: 6px; }
+    .card .value { font-size: 26px; font-weight: 600; color: #111827; margin-top: 6px; }
     .panel { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
     .panel h2 { font-size: 16px; margin-bottom: 16px; }
-    .chart { width: 100%; height: 360px; }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    .chart { width: 100%; height: 340px; }
+    .charts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid #e5e7eb; }
     th { background: #f9fafb; color: #374151; }
     .tag { display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
     input, button { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; margin-left: 8px; }
-    button:hover { background: #1d4ed8; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
     .rec-item { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #f3f4f6; }
     .rec-item .score { color: #2563eb; font-weight: 600; }
     .muted { color: #6b7280; font-size: 13px; }
     .note { color: #6b7280; font-size: 13px; margin-top: 8px; }
+    .stars { color: #f59e0b; letter-spacing: 1px; }
+    .pager { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .pager .info { font-size: 13px; color: #6b7280; }
   </style>
 </head>
 <body>
@@ -41,6 +45,8 @@
     <div class="sidebar">
       <h1>电商推荐系统</h1>
       <div class="menu-item" :class="{active: tab==='overview'}" @click="switchTab('overview')">综合数据大屏</div>
+      <div class="menu-item" :class="{active: tab==='products'}" @click="switchTab('products')">商品采集管理</div>
+      <div class="menu-item" :class="{active: tab==='behavior'}" @click="switchTab('behavior')">购买行为分析</div>
       <div class="menu-item" :class="{active: tab==='realtime'}" @click="switchTab('realtime')">实时监测</div>
       <div class="menu-item" :class="{active: tab==='recommend'}" @click="switchTab('recommend')">推荐结果</div>
       <div class="menu-item" :class="{active: tab==='model'}" @click="switchTab('model')">模型分析</div>
@@ -52,10 +58,48 @@
         <div class="cards">
           <div class="card"><div class="label">购买交互数</div><div class="value">{{ fmt(overview.interactions) }}</div></div>
           <div class="card"><div class="label">用户数</div><div class="value">{{ fmt(overview.users) }}</div></div>
-          <div class="card"><div class="label">商品数</div><div class="value">{{ fmt(overview.items) }}</div></div>
+          <div class="card"><div class="label">商品数（爬虫采集）</div><div class="value">{{ products.length }}</div></div>
           <div class="card"><div class="label">实时窗口数</div><div class="value">{{ fmt(overview.realtime_windows) }}</div></div>
         </div>
+        <div class="charts-2">
+          <div class="panel"><h2>商品价格分布</h2><div class="chart" ref="priceChart"></div></div>
+          <div class="panel"><h2>商品评分分布</h2><div class="chart" ref="starChart"></div></div>
+        </div>
         <div class="panel"><h2>实时窗口订单趋势（历史事件回放）</h2><div class="chart" ref="trendChart"></div></div>
+      </div>
+
+      <!-- 商品采集管理 -->
+      <div v-if="tab==='products'">
+        <div class="panel">
+          <h2>爬虫采集商品目录 <span class="tag">共 {{ products.length }} 条</span></h2>
+          <table>
+            <thead><tr><th>商品名称</th><th>价格(£)</th><th>星级</th><th>库存</th><th>类别</th><th>详情链接</th></tr></thead>
+            <tbody>
+              <tr v-for="p in pagedProducts" :key="p.id">
+                <td>{{ p.title }}</td>
+                <td>{{ p.price_gbp }}</td>
+                <td><span class="stars">{{ stars(p.star_rating) }}</span></td>
+                <td>{{ p.availability }}</td>
+                <td>{{ p.category || '-' }}</td>
+                <td><a :href="p.detail_url" target="_blank" style="color:#2563eb;">查看</a></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="pager">
+            <button :disabled="productPage<=1" @click="productPage--">上一页</button>
+            <span class="info">第 {{ productPage }} / {{ totalPages }} 页</span>
+            <button :disabled="productPage>=totalPages" @click="productPage++">下一页</button>
+          </div>
+          <div class="note">数据来自 Books to Scrape 测试站，价格与评分为演示数据。</div>
+        </div>
+      </div>
+
+      <!-- 购买行为分析 -->
+      <div v-if="tab==='behavior'">
+        <div class="charts-2">
+          <div class="panel"><h2>购买订单数 Top 国家</h2><div class="chart" ref="countryChart"></div></div>
+          <div class="panel"><h2>购买次数 Top 商品</h2><div class="chart" ref="itemChart"></div></div>
+        </div>
       </div>
 
       <!-- 实时监测 -->
@@ -80,7 +124,7 @@
         <div class="panel">
           <h2>个性化商品推荐（ItemCF）</h2>
           <div style="margin-bottom:16px;">
-            <input v-model="cid" placeholder="输入用户 ID，如 12346.0">
+            <input v-model="cid" placeholder="输入用户 ID，如 12346">
             <button @click="doRecommend">推荐</button>
           </div>
           <div v-if="rec && rec.history_count">
@@ -126,52 +170,106 @@
           overview: {},
           realtime: [],
           metrics: [],
-          cid: "12346.0",
+          products: [],
+          productPage: 1,
+          pageSize: 20,
+          behavior: { by_country: [], top_items: [] },
+          cid: "12346",
           rec: null,
-          trendChart: null,
-          modelChart: null,
         };
+      },
+      computed: {
+        totalPages() { return Math.max(1, Math.ceil(this.products.length / this.pageSize)); },
+        pagedProducts() {
+          const s = (this.productPage - 1) * this.pageSize;
+          return this.products.slice(s, s + this.pageSize);
+        },
       },
       methods: {
         fmt(n) { return n == null ? "-" : Number(n).toLocaleString(); },
+        stars(n) { return "★".repeat(n || 0) + "☆".repeat(5 - (n || 0)); },
+        async fetchJSON(path) { const r = await fetch(API + path); return r.json(); },
         switchTab(t) {
           this.tab = t;
           this.$nextTick(() => {
-            if (t === "overview") this.renderTrend();
+            if (t === "overview") { this.renderPrice(); this.renderStar(); this.renderTrend(); }
+            if (t === "behavior") this.renderBehavior();
             if (t === "model") this.renderModel();
           });
         },
-        async fetchJSON(path) { const r = await fetch(API + path); return r.json(); },
-        async loadOverview() {
+        async loadAll() {
           this.overview = await this.fetchJSON("/overview");
           this.realtime = await this.fetchJSON("/statistics/realtime?limit=60");
           this.metrics = await this.fetchJSON("/model/metrics");
-          this.$nextTick(() => this.renderTrend());
+          const p = await this.fetchJSON("/data/products?page=1&page_size=1000");
+          this.products = p.items || [];
+          this.behavior = await this.fetchJSON("/statistics/behavior");
+          this.$nextTick(() => { this.renderPrice(); this.renderStar(); this.renderTrend(); });
+        },
+        renderPrice() {
+          if (!this.$refs.priceChart) return;
+          const c = echarts.init(this.$refs.priceChart);
+          const buckets = { "10-20": 0, "20-30": 0, "30-40": 0, "40-50": 0, "50+": 0 };
+          this.products.forEach(p => {
+            const v = Number(p.price_gbp);
+            if (v < 20) buckets["10-20"]++; else if (v < 30) buckets["20-30"]++;
+            else if (v < 40) buckets["30-40"]++; else if (v < 50) buckets["40-50"]++; else buckets["50+"]++;
+          });
+          c.setOption({
+            tooltip: {},
+            xAxis: { type: "category", data: Object.keys(buckets) },
+            yAxis: { type: "value" },
+            series: [{ type: "bar", data: Object.values(buckets), itemStyle: { color: "#2563eb" } }],
+          });
+        },
+        renderStar() {
+          if (!this.$refs.starChart) return;
+          const c = echarts.init(this.$refs.starChart);
+          const dist = { "1星": 0, "2星": 0, "3星": 0, "4星": 0, "5星": 0 };
+          this.products.forEach(p => { if (p.star_rating) dist[p.star_rating + "星"]++; });
+          c.setOption({
+            tooltip: { trigger: "item" },
+            series: [{ type: "pie", radius: "60%", data: Object.entries(dist).map(([k, v]) => ({ name: k, value: v })) }],
+          });
         },
         renderTrend() {
           if (!this.$refs.trendChart) return;
-          if (!this.trendChart) this.trendChart = echarts.init(this.$refs.trendChart);
+          const c = echarts.init(this.$refs.trendChart);
           const rows = [...this.realtime].reverse();
-          this.trendChart.setOption({
+          c.setOption({
             tooltip: { trigger: "axis" },
             xAxis: { type: "category", data: rows.map(r => r.window_start.slice(5, 16)), axisLabel: { fontSize: 10 } },
             yAxis: { type: "value" },
             series: [{ type: "line", data: rows.map(r => r.order_count), smooth: true, areaStyle: {} }],
           });
-          this.trendChart.resize();
+        },
+        renderBehavior() {
+          if (!this.$refs.countryChart) return;
+          const cc = echarts.init(this.$refs.countryChart);
+          cc.setOption({
+            tooltip: {},
+            xAxis: { type: "category", data: this.behavior.by_country.map(c => c.country), axisLabel: { rotate: 30, fontSize: 10 } },
+            yAxis: { type: "value" },
+            series: [{ type: "bar", data: this.behavior.by_country.map(c => c.n), itemStyle: { color: "#10b981" } }],
+          });
+          const ic = echarts.init(this.$refs.itemChart);
+          ic.setOption({
+            tooltip: {},
+            xAxis: { type: "category", data: this.behavior.top_items.map(i => i.stock_code) },
+            yAxis: { type: "value" },
+            series: [{ type: "bar", data: this.behavior.top_items.map(i => i.n), itemStyle: { color: "#f59e0b" } }],
+          });
         },
         renderModel() {
           if (!this.$refs.modelChart) return;
-          if (!this.modelChart) this.modelChart = echarts.init(this.$refs.modelChart);
+          const c = echarts.init(this.$refs.modelChart);
           const names = this.metrics.map(m => m.model_name);
-          this.modelChart.setOption({
-            tooltip: {},
-            legend: {},
+          c.setOption({
+            tooltip: {}, legend: {},
             xAxis: { type: "category", data: ["Recall@10", "Precision@10", "NDCG@10"] },
             yAxis: { type: "value" },
             series: names.map(name => ({
-              name: name,
-              type: "bar",
+              name, type: "bar",
               data: [
                 this.metrics.find(m => m.model_name === name).recall,
                 this.metrics.find(m => m.model_name === name).precision,
@@ -179,13 +277,12 @@
               ],
             })),
           });
-          this.modelChart.resize();
         },
         async doRecommend() {
           this.rec = await this.fetchJSON("/model/recommend?customer_id=" + encodeURIComponent(this.cid) + "&k=10");
         },
       },
-      mounted() { this.loadOverview(); },
+      mounted() { this.loadAll(); },
     }).mount("#app");
   </script>
 </body>

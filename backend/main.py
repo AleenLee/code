@@ -124,3 +124,36 @@ def data_records(limit: int = Query(20, ge=1, le=100)):
             cur.execute("SELECT * FROM business_data_orders LIMIT %s", (limit,))
             rows = cur.fetchall()
     return rows
+
+
+@app.get("/api/data/products")
+def products(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+    """商品目录（爬虫采集），分页查询。"""
+    offset = (page - 1) * page_size
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS total FROM products")
+            total = cur.fetchone()["total"]
+            cur.execute(
+                "SELECT * FROM products ORDER BY id LIMIT %s OFFSET %s", (page_size, offset)
+            )
+            rows = cur.fetchall()
+    return {"total": total, "page": page, "page_size": page_size, "items": rows}
+
+
+@app.get("/api/statistics/behavior")
+def behavior():
+    """购买行为分析：按国家统计 + 按商品 Top-N。"""
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT country, COUNT(*) AS n FROM business_data_orders "
+                "GROUP BY country ORDER BY n DESC LIMIT 10"
+            )
+            countries = cur.fetchall()
+            cur.execute(
+                "SELECT stock_code, COUNT(*) AS n, SUM(quantity) AS qty FROM business_data_orders "
+                "GROUP BY stock_code ORDER BY n DESC LIMIT 10"
+            )
+            top_items = cur.fetchall()
+    return {"by_country": countries, "top_items": top_items}
