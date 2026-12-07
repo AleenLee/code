@@ -9,8 +9,13 @@ openpyxl
 # ---- 第 3 步：批处理 ----
 pyspark
 
-# ---- 第 5~6 步：建模 + Kafka ----
+# ---- 第 5 步：建模（热门基准 + ItemCF + NCF）----
+numpy
+pandas
 scikit-learn
+torch
+
+# ---- 第 6 步：Kafka ----
 kafka-python
 
 # ---- 第 6~7 步：实时写 MySQL + 后端 ----
@@ -18,4 +23,6 @@ pymysql
 fastapi
 uvicorn[standard]
 
-# 说明：PyTorch 仅在最后有余力时安装（NCF 为选做，一人做可跳过）
+# 说明：
+# - torch 为 CPU 版（NCF 是选做/毕设加分项）；GPU 可选、非必需
+# - pyspark 较大且需 Java 环境，做第 3 步批处理时再装
