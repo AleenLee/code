@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .env
 *.log
+.idea/
 data/sample/*.zip
 data/sample/*.xlsx
 data/sample/online_retail_year1.csv
