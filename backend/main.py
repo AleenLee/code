@@ -11,6 +11,7 @@ import pickle
 from collections import defaultdict
 
 from fastapi import FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 from .db import connect
 
@@ -18,6 +19,13 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_PATH = os.path.join(PROJECT_ROOT, "model", "artifacts", "itemcf_model.pkl")
 
 app = FastAPI(title="电商购买行为分析与商品推荐系统 API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # 启动时加载 ItemCF 模型（若已生成）
 MODEL = None

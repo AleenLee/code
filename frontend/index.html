@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>电商购买行为分析与商品推荐系统</title>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
+    #app { display: flex; min-height: 100vh; }
+    .sidebar { width: 220px; background: #1f2937; color: #fff; padding: 20px 0; flex-shrink: 0; }
+    .sidebar h1 { font-size: 16px; padding: 0 20px 20px; border-bottom: 1px solid #374151; margin-bottom: 12px; }
+    .sidebar .menu-item { padding: 12px 20px; cursor: pointer; font-size: 14px; color: #d1d5db; }
+    .sidebar .menu-item:hover { background: #374151; }
+    .sidebar .menu-item.active { background: #2563eb; color: #fff; }
+    .content { flex: 1; padding: 24px; overflow-y: auto; }
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+    .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .card .label { font-size: 13px; color: #6b7280; }
+    .card .value { font-size: 28px; font-weight: 600; color: #111827; margin-top: 6px; }
+    .panel { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 20px; }
+    .panel h2 { font-size: 16px; margin-bottom: 16px; }
+    .chart { width: 100%; height: 360px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; color: #374151; }
+    .tag { display: inline-block; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+    input, button { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; margin-left: 8px; }
+    button:hover { background: #1d4ed8; }
+    .rec-item { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #f3f4f6; }
+    .rec-item .score { color: #2563eb; font-weight: 600; }
+    .muted { color: #6b7280; font-size: 13px; }
+    .note { color: #6b7280; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="sidebar">
+      <h1>电商推荐系统</h1>
+      <div class="menu-item" :class="{active: tab==='overview'}" @click="switchTab('overview')">综合数据大屏</div>
+      <div class="menu-item" :class="{active: tab==='realtime'}" @click="switchTab('realtime')">实时监测</div>
+      <div class="menu-item" :class="{active: tab==='recommend'}" @click="switchTab('recommend')">推荐结果</div>
+      <div class="menu-item" :class="{active: tab==='model'}" @click="switchTab('model')">模型分析</div>
+      <div class="menu-item" :class="{active: tab==='about'}" @click="switchTab('about')">系统说明</div>
+    </div>
+    <div class="content">
+      <!-- 综合数据大屏 -->
+      <div v-if="tab==='overview'">
+        <div class="cards">
+          <div class="card"><div class="label">购买交互数</div><div class="value">{{ fmt(overview.interactions) }}</div></div>
+          <div class="card"><div class="label">用户数</div><div class="value">{{ fmt(overview.users) }}</div></div>
+          <div class="card"><div class="label">商品数</div><div class="value">{{ fmt(overview.items) }}</div></div>
+          <div class="card"><div class="label">实时窗口数</div><div class="value">{{ fmt(overview.realtime_windows) }}</div></div>
+        </div>
+        <div class="panel"><h2>实时窗口订单趋势（历史事件回放）</h2><div class="chart" ref="trendChart"></div></div>
+      </div>
+
+      <!-- 实时监测 -->
+      <div v-if="tab==='realtime'">
+        <div class="panel">
+          <h2>实时窗口统计 <span class="tag">历史事件回放</span></h2>
+          <table>
+            <thead><tr><th>窗口开始</th><th>窗口结束</th><th>订单数</th><th>最热商品</th></tr></thead>
+            <tbody>
+              <tr v-for="r in realtime" :key="r.window_start">
+                <td>{{ r.window_start }}</td><td>{{ r.window_end }}</td>
+                <td>{{ r.order_count }}</td><td>{{ r.top_item || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="note">数据来自 UCI 历史交易回放，非真实实时采集。</div>
+        </div>
+      </div>
+
+      <!-- 推荐结果 -->
+      <div v-if="tab==='recommend'">
+        <div class="panel">
+          <h2>个性化商品推荐（ItemCF）</h2>
+          <div style="margin-bottom:16px;">
+            <input v-model="cid" placeholder="输入用户 ID，如 12346.0">
+            <button @click="doRecommend">推荐</button>
+          </div>
+          <div v-if="rec && rec.history_count">
+            <div class="muted" style="margin-bottom:8px;">该用户历史购买 {{ rec.history_count }} 种商品，推荐如下：</div>
+            <div class="rec-item" v-for="it in rec.items" :key="it.stock_code">
+              <span>商品 {{ it.stock_code }}</span>
+              <span class="score">{{ it.score }}</span>
+            </div>
+          </div>
+          <div v-else-if="rec" class="muted">该用户无购买历史，无法做个性化推荐。</div>
+        </div>
+      </div>
+
+      <!-- 模型分析 -->
+      <div v-if="tab==='model'">
+        <div class="panel"><h2>模型评价指标对比（K=10）</h2><div class="chart" ref="modelChart"></div></div>
+      </div>
+
+      <!-- 系统说明 -->
+      <div v-if="tab==='about'">
+        <div class="panel">
+          <h2>系统说明</h2>
+          <table>
+            <tr><th style="width:140px;">项目</th><td>电商购买行为分析与商品推荐系统</td></tr>
+            <tr><th>技术架构</th><td>Python 采集 → HDFS → Spark 批处理 → Kafka + Structured Streaming 实时 → ItemCF 建模 → MySQL → FastAPI → Vue3 + ECharts</td></tr>
+            <tr><th>商品数据</th><td>Books to Scrape 测试站（教学演示，1000 条）</td></tr>
+            <tr><th>交易数据</th><td>UCI Online Retail II（CC BY 4.0，首年表 52.5 万行）</td></tr>
+            <tr><th>实时数据</th><td>UCI 历史交易回放（标注"历史事件回放"，非真实实时采集）</td></tr>
+            <tr><th>模型</th><td>热门基准 + ItemCF 协同过滤（NCF 为选做扩展）</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = "http://127.0.0.1:8000/api";
+    const { createApp } = Vue;
+    createApp({
+      data() {
+        return {
+          tab: "overview",
+          overview: {},
+          realtime: [],
+          metrics: [],
+          cid: "12346.0",
+          rec: null,
+          trendChart: null,
+          modelChart: null,
+        };
+      },
+      methods: {
+        fmt(n) { return n == null ? "-" : Number(n).toLocaleString(); },
+        switchTab(t) {
+          this.tab = t;
+          this.$nextTick(() => {
+            if (t === "overview") this.renderTrend();
+            if (t === "model") this.renderModel();
+          });
+        },
+        async fetchJSON(path) { const r = await fetch(API + path); return r.json(); },
+        async loadOverview() {
+          this.overview = await this.fetchJSON("/overview");
+          this.realtime = await this.fetchJSON("/statistics/realtime?limit=60");
+          this.metrics = await this.fetchJSON("/model/metrics");
+          this.$nextTick(() => this.renderTrend());
+        },
+        renderTrend() {
+          if (!this.$refs.trendChart) return;
+          if (!this.trendChart) this.trendChart = echarts.init(this.$refs.trendChart);
+          const rows = [...this.realtime].reverse();
+          this.trendChart.setOption({
+            tooltip: { trigger: "axis" },
+            xAxis: { type: "category", data: rows.map(r => r.window_start.slice(5, 16)), axisLabel: { fontSize: 10 } },
+            yAxis: { type: "value" },
+            series: [{ type: "line", data: rows.map(r => r.order_count), smooth: true, areaStyle: {} }],
+          });
+          this.trendChart.resize();
+        },
+        renderModel() {
+          if (!this.$refs.modelChart) return;
+          if (!this.modelChart) this.modelChart = echarts.init(this.$refs.modelChart);
+          const names = this.metrics.map(m => m.model_name);
+          this.modelChart.setOption({
+            tooltip: {},
+            legend: {},
+            xAxis: { type: "category", data: ["Recall@10", "Precision@10", "NDCG@10"] },
+            yAxis: { type: "value" },
+            series: names.map(name => ({
+              name: name,
+              type: "bar",
+              data: [
+                this.metrics.find(m => m.model_name === name).recall,
+                this.metrics.find(m => m.model_name === name).precision,
+                this.metrics.find(m => m.model_name === name).ndcg || 0,
+              ],
+            })),
+          });
+          this.modelChart.resize();
+        },
+        async doRecommend() {
+          this.rec = await this.fetchJSON("/model/recommend?customer_id=" + encodeURIComponent(this.cid) + "&k=10");
+        },
+      },
+      mounted() { this.loadOverview(); },
+    }).mount("#app");
+  </script>
+</body>
+</html>
