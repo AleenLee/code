@@ -26,7 +26,7 @@ import requests
 from bs4 import BeautifulSoup
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data", "raw", "crawler")
+DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data", "sample")
 
 LIST_PAGE = "http://books.toscrape.com/catalogue/page-{n}.html"
 

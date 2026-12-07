@@ -1,12 +1,12 @@
 # p01_ecommerce · 电商购买行为分析与商品推荐系统
 
-工程项目实训选题 **01**。一人实施，与动漫推荐毕设（内容 + 协同过滤）复用算法核心。
+工程项目实训选题 **01**。一人实施，与毕设《基于用户购买行为的家居礼品零售推荐系统设计与实现》合并为同一套系统。
 
 ## 技术主线（简化 Lambda 架构）
 
 ```
 Python 采集 → HDFS → Spark 批处理 → Kafka + Structured Streaming 实时
-            → PyTorch/Scikit-learn 建模 → MySQL → FastAPI → Vue3 + ECharts
+            → Scikit-learn 建模 → MySQL → FastAPI → Vue3 + ECharts
 ```
 
 ## 目录结构
@@ -15,7 +15,7 @@ Python 采集 → HDFS → Spark 批处理 → Kafka + Structured Streaming 实�
 crawler/    # Books to Scrape 爬虫、UCI 下载
 producer/   # Kafka Producer、历史事件回放（第6步）
 spark/      # batch 批处理 / streaming 流处理（第3、6步）
-data/       # sample 小样本 / raw 原始 / schema 数据字典
+data/       # sample 小样本 / schema 数据字典
 model/      # train.py / evaluate.py / artifacts（第5步）
 backend/    # FastAPI（第7步）
 frontend/   # Vue3 + ECharts（第8步）
@@ -40,7 +40,7 @@ python -m venv .venv
 ./.venv/Scripts/python.exe crawler/download_uci.py
 ```
 
-采集结果输出到 `data/raw/crawler/`（books_list.csv/json、books_detail.csv/json、collect_log.jsonl）。
+采集结果输出到 `data/sample/`（books_list.csv/json、books_detail.csv/json、collect_log.jsonl）。
 
 ## 数据源
 

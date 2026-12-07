@@ -21,7 +21,7 @@ import requests
 
 UCI_URL = "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip"
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data", "raw", "dataset")
+DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data", "sample")
 
 
 def main():
