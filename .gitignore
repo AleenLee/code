@@ -3,7 +3,7 @@ __pycache__/
 *.pyc
 .env
 *.log
-data/raw/dataset/*.zip
-data/raw/dataset/*.xlsx
+data/sample/*.zip
+data/sample/*.xlsx
 model/artifacts/*
 !model/artifacts/.gitkeep
