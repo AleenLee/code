@@ -73,6 +73,18 @@ def main():
          "商品:Books to Scrape(教学演示) / 交易:UCI Online Retail II",
          "UCI 数据 CC BY 4.0",),
     )
+
+    # 4. 采集日志
+    import json
+    cur.execute("DELETE FROM collection_log")
+    for line in open("data/sample/collect_log.jsonl", encoding="utf-8"):
+        r = json.loads(line)
+        t = r.get("time", "").replace("T", " ").replace("Z", "")
+        cur.execute(
+            "INSERT INTO collection_log(page_url, fetched_at, http_status, item_count, error) VALUES(%s,%s,%s,%s,%s)",
+            (r.get("url"), t, r.get("status"), r.get("item_count"), r.get("error")),
+        )
+
     c.commit()
     c.close()
     print("LOAD_DONE")
