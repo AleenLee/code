@@ -130,7 +130,7 @@
           <div v-if="rec && rec.history_count">
             <div class="muted" style="margin-bottom:8px;">该用户历史购买 {{ rec.history_count }} 种商品，推荐如下：</div>
             <div class="rec-item" v-for="it in rec.items" :key="it.stock_code">
-              <span>商品 {{ it.stock_code }}</span>
+              <span>{{ it.description || ('商品 ' + it.stock_code) }}</span>
               <span class="score">{{ it.score }}</span>
             </div>
           </div>

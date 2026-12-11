@@ -109,10 +109,14 @@ def recommend(customer_id: str = Query(...), k: int = Query(10, ge=1, le=50)):
     for item in history:
         scores.pop(item, None)
     top = sorted(scores.items(), key=lambda x: -x[1])[:k]
+    item_desc = MODEL.get("item_desc", {})
     return {
         "customer_id": customer_id,
         "history_count": len(history),
-        "items": [{"stock_code": s, "score": round(sc, 4)} for s, sc in top],
+        "items": [
+            {"stock_code": s, "description": item_desc.get(s, ""), "score": round(sc, 4)}
+            for s, sc in top
+        ],
     }
 
 

@@ -14,7 +14,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 def main():
     df = pd.read_parquet("data/feature/orders_local/")
-    df = df[["Customer ID", "StockCode"]].copy()
+    df = df[["Customer ID", "StockCode", "Description"]].copy()
     df["Customer ID"] = df["Customer ID"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
     df["StockCode"] = df["StockCode"].astype(str).str.strip()
     df = df.drop_duplicates()
@@ -32,9 +32,12 @@ def main():
 
     user_items = df.groupby("Customer ID")["StockCode"].apply(list).to_dict()
 
+    # 商品编号 → 商品名 映射（供推荐接口返回商品名）
+    item_desc = df.drop_duplicates("StockCode").set_index("StockCode")["Description"].to_dict()
+
     os.makedirs("model/artifacts", exist_ok=True)
     with open("model/artifacts/itemcf_model.pkl", "wb") as f:
-        pickle.dump({"item_sim_top": item_sim_top, "user_items": user_items}, f)
+        pickle.dump({"item_sim_top": item_sim_top, "user_items": user_items, "item_desc": item_desc}, f)
     print("MODEL_SAVED items=", len(items), "users=", len(user_items))
 
 
