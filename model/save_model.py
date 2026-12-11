@@ -15,7 +15,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 def main():
     df = pd.read_parquet("data/feature/orders_local/")
     df = df[["Customer ID", "StockCode"]].copy()
-    df["Customer ID"] = df["Customer ID"].astype(str).str.strip()
+    df["Customer ID"] = df["Customer ID"].astype(str).str.strip().str.replace(r"\.0$", "", regex=True)
     df["StockCode"] = df["StockCode"].astype(str).str.strip()
     df = df.drop_duplicates()
 

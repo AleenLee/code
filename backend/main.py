@@ -127,7 +127,7 @@ def data_records(limit: int = Query(20, ge=1, le=100)):
 
 
 @app.get("/api/data/products")
-def products(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+def products(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=1000)):
     """商品目录（爬虫采集），分页查询。"""
     offset = (page - 1) * page_size
     with connect() as conn:
