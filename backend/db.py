@@ -8,7 +8,7 @@ import pymysql
 def connect():
     return pymysql.connect(
         host=os.environ.get("MYSQL_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MYSQL_PORT", "13316")),
+        port=int(os.environ.get("MYSQL_PORT", "23306")),
         user=os.environ.get("MYSQL_USER", "student"),
         password=os.environ.get("MYSQL_PASSWORD", "lab_student_only_2026"),
         database=os.environ.get("MYSQL_DATABASE", "practicum"),
