@@ -15,6 +15,9 @@ UCI Online Retail II 首年表清洗 + 用户-商品交互构建
   docker compose exec -T workspace /opt/spark/bin/spark-submit \
     --master local[2] --driver-memory 1g --conf spark.sql.shuffle.partitions=2 \
     /lab/p01/clean.py
+
+    docker compose exec -T workspace /opt/spark/bin/spark-submit --master local[2] --driver-memory 1g --conf spark.sql.shuffle.partitions=2 /lab/p01/clean.py
+
 """
 from pyspark.sql import SparkSession, functions as F
 
@@ -51,9 +54,10 @@ print("=" * 50)
 
 # 4. 构建用户-商品交互（购买次数 + 购买总量），写 feature 层
 interaction = clean.groupBy("Customer ID", "StockCode").agg(
-    F.count("*").alias("buy_count"),
-    F.sum("Quantity").alias("buy_quantity"),
+    F.count("*").alias("buy_count"),#这个用户一共下过几次这个商品的订单。
+    F.sum("Quantity").alias("buy_quantity"),#这个用户购买该商品的总数量。
 )
+#parquet，列式存储，Spark、推荐模型读取更快，比 csv 适合大数据。
 interaction.write.mode("overwrite").parquet(
     "hdfs://namenode:9000/lab/p01/feature/interaction"
 )
