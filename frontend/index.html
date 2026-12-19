@@ -33,6 +33,7 @@
     button:disabled { background: #9ca3af; cursor: not-allowed; }
     .rec-item { display: flex; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #f3f4f6; }
     .rec-item .score { color: #2563eb; font-weight: 600; }
+    .rec-header { display: flex; justify-content: space-between; padding: 8px 12px; font-size: 13px; font-weight: 600; color: #374151; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
     .muted { color: #6b7280; font-size: 13px; }
     .note { color: #6b7280; font-size: 13px; margin-top: 8px; }
     .stars { color: #f59e0b; letter-spacing: 1px; }
@@ -134,6 +135,7 @@
           </div>
           <div v-if="rec && rec.history_count">
             <div class="muted" style="margin-bottom:8px;">该用户历史购买 {{ rec.history_count }} 种商品，推荐如下（模型：{{ rec.model }}）：</div>
+            <div class="rec-header"><span>商品名称</span><span>{{ scoreLabel }}</span></div>
             <div class="rec-item" v-for="it in rec.items" :key="it.stock_code">
               <span>{{ it.description || ('商品 ' + it.stock_code) }}</span>
               <span class="score">{{ it.score }}</span>
@@ -185,6 +187,9 @@
         };
       },
       computed: {
+        scoreLabel() {
+          return { popular: "购买次数", itemcf: "相似度得分", ncf: "预测购买概率" }[this.recModel] || "得分";
+        },
         totalPages() { return Math.max(1, Math.ceil(this.products.length / this.pageSize)); },
         pagedProducts() {
           const s = (this.productPage - 1) * this.pageSize;
