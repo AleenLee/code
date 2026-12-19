@@ -122,19 +122,24 @@
       <!-- 推荐结果 -->
       <div v-if="tab==='recommend'">
         <div class="panel">
-          <h2>个性化商品推荐（ItemCF）</h2>
+          <h2>个性化商品推荐（可选模型）</h2>
           <div style="margin-bottom:16px;">
             <input v-model="cid" placeholder="输入用户 ID，如 12346">
+            <select v-model="recModel" style="padding:8px 12px; border:1px solid #d1d5db; border-radius:6px; font-size:14px; margin-left:8px;">
+              <option value="itemcf">ItemCF 协同过滤</option>
+              <option value="ncf">NCF 神经协同过滤</option>
+              <option value="popular">热门基准</option>
+            </select>
             <button @click="doRecommend">推荐</button>
           </div>
           <div v-if="rec && rec.history_count">
-            <div class="muted" style="margin-bottom:8px;">该用户历史购买 {{ rec.history_count }} 种商品，推荐如下：</div>
+            <div class="muted" style="margin-bottom:8px;">该用户历史购买 {{ rec.history_count }} 种商品，推荐如下（模型：{{ rec.model }}）：</div>
             <div class="rec-item" v-for="it in rec.items" :key="it.stock_code">
               <span>{{ it.description || ('商品 ' + it.stock_code) }}</span>
               <span class="score">{{ it.score }}</span>
             </div>
           </div>
-          <div v-else-if="rec" class="muted">该用户无购买历史，无法做个性化推荐。</div>
+          <div v-else-if="rec" class="muted">{{ rec.note || '该用户无购买历史，无法做个性化推荐。' }}</div>
         </div>
       </div>
 
@@ -149,11 +154,11 @@
           <h2>系统说明</h2>
           <table>
             <tr><th style="width:140px;">项目</th><td>电商购买行为分析与商品推荐系统</td></tr>
-            <tr><th>技术架构</th><td>Python 采集 → HDFS → Spark 批处理 → Kafka + Structured Streaming 实时 → ItemCF 建模 → MySQL → FastAPI → Vue3 + ECharts</td></tr>
+            <tr><th>技术架构</th><td>Python 采集 → HDFS → Spark 批处理 → Kafka + Structured Streaming 实时 → 建模（热门/ItemCF/NCF）→ MySQL → FastAPI → Vue3 + ECharts</td></tr>
             <tr><th>商品数据</th><td>Books to Scrape 测试站（教学演示，1000 条）</td></tr>
             <tr><th>交易数据</th><td>UCI Online Retail II（CC BY 4.0，作者 Daqing Chen，DOI: 10.24432/C5CG6D）</td></tr>
             <tr><th>实时数据</th><td>UCI 历史交易回放（标注"历史事件回放"，非真实实时采集）</td></tr>
-            <tr><th>模型</th><td>热门基准 + ItemCF 协同过滤（NCF 为选做扩展）</td></tr>
+            <tr><th>模型</th><td>热门基准 + ItemCF 协同过滤 + NCF 神经协同过滤（PyTorch，三层对比）</td></tr>
           </table>
         </div>
       </div>
@@ -175,6 +180,7 @@
           pageSize: 20,
           behavior: { by_country: [], top_items: [] },
           cid: "12346",
+          recModel: "itemcf",
           rec: null,
         };
       },
@@ -279,7 +285,10 @@
           });
         },
         async doRecommend() {
-          this.rec = await this.fetchJSON("/model/recommend?customer_id=" + encodeURIComponent(this.cid) + "&k=10");
+          this.rec = await this.fetchJSON(
+            "/model/recommend?customer_id=" + encodeURIComponent(this.cid) +
+            "&k=10&model=" + encodeURIComponent(this.recModel)
+          );
         },
       },
       mounted() { this.loadAll(); },

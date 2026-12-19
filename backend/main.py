@@ -10,6 +10,8 @@ import os
 import pickle
 from collections import defaultdict
 
+import numpy as np
+import torch
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,6 +19,7 @@ from .db import connect
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODEL_PATH = os.path.join(PROJECT_ROOT, "model", "artifacts", "itemcf_model.pkl")
+NCF_PATH = os.path.join(PROJECT_ROOT, "model", "artifacts", "ncf_model.pt")
 
 app = FastAPI(title="电商购买行为分析与商品推荐系统 API")
 
@@ -32,6 +35,18 @@ MODEL = None
 if os.path.exists(MODEL_PATH):
     with open(MODEL_PATH, "rb") as f:
         MODEL = pickle.load(f)
+
+# 启动时加载 NCF 模型（若已生成）
+NCF = None
+if os.path.exists(NCF_PATH):
+    from ..model.train_ncf import NeuMF
+    ckpt = torch.load(NCF_PATH, map_location="cpu", weights_only=False)
+    ncf = NeuMF(ckpt["num_users"], ckpt["num_items"], ckpt["embed_dim"],
+                ckpt["mlp_layers"], 0.0)
+    ncf.load_state_dict(ckpt["model_state"])
+    ncf.eval()
+    NCF = ckpt
+    NCF["model"] = ncf
 
 
 @app.get("/api/overview")
@@ -97,27 +112,75 @@ def model_metrics():
 
 
 @app.get("/api/model/recommend")
-def recommend(customer_id: str = Query(...), k: int = Query(10, ge=1, le=50)):
-    """对指定用户生成 Top-K 推荐（ItemCF）。"""
-    if MODEL is None:
-        return {"customer_id": customer_id, "items": [], "note": "模型未加载"}
-    history = MODEL["user_items"].get(customer_id, [])
-    scores = defaultdict(float)
-    for item in history:
-        for sim_item, score in MODEL["item_sim_top"].get(item, []):
-            scores[sim_item] += score
-    for item in history:
-        scores.pop(item, None)
-    top = sorted(scores.items(), key=lambda x: -x[1])[:k]
-    item_desc = MODEL.get("item_desc", {})
-    return {
-        "customer_id": customer_id,
-        "history_count": len(history),
-        "items": [
-            {"stock_code": s, "description": item_desc.get(s, ""), "score": round(sc, 4)}
-            for s, sc in top
-        ],
-    }
+def recommend(customer_id: str = Query(...), k: int = Query(10, ge=1, le=50),
+              model: str = Query("itemcf")):
+    """对指定用户生成 Top-K 推荐，model 可选 popular / itemcf / ncf。"""
+    item_desc = MODEL.get("item_desc", {}) if MODEL else {}
+    history = MODEL["user_items"].get(customer_id, []) if MODEL else []
+
+    # ---- 热门基准：直接取购买次数最多的 Top-K 商品 ----
+    if model == "popular":
+        if MODEL is None:
+            return {"customer_id": customer_id, "model": model, "items": [], "note": "模型未加载"}
+        popular = sorted(MODEL["user_items"].values(), key=len)[:0]  # 占位
+        # 用全量购买次数统计热门（从 user_items 反推每个商品被购买的用户数）
+        count = defaultdict(int)
+        for items in MODEL["user_items"].values():
+            for it in items:
+                count[it] += 1
+        top = sorted(count.items(), key=lambda x: -x[1])[:k]
+        return {
+            "customer_id": customer_id, "model": model,
+            "history_count": len(history),
+            "items": [{"stock_code": s, "description": item_desc.get(s, ""), "score": float(c)}
+                      for s, c in top],
+        }
+
+    # ---- ItemCF 协同过滤 ----
+    if model == "itemcf":
+        if MODEL is None:
+            return {"customer_id": customer_id, "model": model, "items": [], "note": "模型未加载"}
+        scores = defaultdict(float)
+        for item in history:
+            for sim_item, score in MODEL["item_sim_top"].get(item, []):
+                scores[sim_item] += score
+        for item in history:
+            scores.pop(item, None)
+        top = sorted(scores.items(), key=lambda x: -x[1])[:k]
+        return {
+            "customer_id": customer_id, "model": model,
+            "history_count": len(history),
+            "items": [{"stock_code": s, "description": item_desc.get(s, ""), "score": round(sc, 4)}
+                      for s, sc in top],
+        }
+
+    # ---- NCF 神经协同过滤 ----
+    if model == "ncf":
+        if NCF is None:
+            return {"customer_id": customer_id, "model": model, "items": [], "note": "NCF 模型未加载"}
+        uidx = NCF["user2idx"].get(customer_id)
+        if uidx is None:
+            return {"customer_id": customer_id, "model": model, "history_count": 0,
+                    "items": [], "note": "该用户不在 NCF 训练集（无历史）"}
+        net = NCF["model"]
+        bought = set(MODEL["user_items"].get(customer_id, []))
+        # 对全部商品打分（排除已购）
+        all_items = list(NCF["item2idx"].values())  # idx 集合
+        cand = [i for i in all_items if NCF["idx2item"].get(i) not in bought]
+        with torch.no_grad():
+            u = torch.full((len(cand),), uidx, dtype=torch.long)
+            it = torch.tensor(cand, dtype=torch.long)
+            sc = net(u, it).numpy()
+        top_idx = np.argsort(-sc)[:k]
+        items = []
+        for j in top_idx:
+            code = NCF["idx2item"].get(int(cand[j]))
+            items.append({"stock_code": code, "description": item_desc.get(code, ""),
+                          "score": round(float(sc[j]), 4)})
+        return {"customer_id": customer_id, "model": model,
+                "history_count": len(bought), "items": items}
+
+    return {"customer_id": customer_id, "model": model, "items": [], "note": "未知模型"}
 
 
 @app.get("/api/data/records")
