@@ -148,7 +148,7 @@ def realtime_demo(limit: int = Query(30, ge=1, le=500)):
 # ---- 回放演示：点一下往 Kafka 发一小批历史事件，Streaming 立刻算一批（不等5分钟）----
 REPLAY_STATE_FILE = os.path.join(PROJECT_ROOT, "data", "replay_cursor.json")
 REPLAY_TOPIC = "p01_replay_demo"
-REPLAY_CHECKPOINT = "/checkpoints/p01_replay_demo"
+REPLAY_CHECKPOINT = "/checkpoints/p01_replay_demo_v3"
 REPLAY_BATCH = 3000  # 每次回放 3000 条
 
 
