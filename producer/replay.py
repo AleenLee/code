@@ -31,10 +31,14 @@ def main():
     producer = KafkaProducer(
         bootstrap_servers="kafka:9092",
         acks="all",
+        key_serializer=lambda k: str(k).encode("utf-8"),
         value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode("utf-8"),
     )
     for line in lines:
-        producer.send(args.topic, json.loads(line))
+        event = json.loads(line)
+        # 消息 key：非个人信息的业务主键——商品 ID（总说明 5.1）
+        key = (event.get("payload") or {}).get("stock_code", "")
+        producer.send(args.topic, key=key, value=event)
     producer.flush()
     producer.close()
     print("PRODUCED", len(lines))

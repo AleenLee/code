@@ -122,8 +122,11 @@ def parse_detail_page(html):
     breadcrumb = soup.select_one("ul.breadcrumb")
     if breadcrumb:
         lis = breadcrumb.find_all("li")
-        if len(lis) >= 2:
-            category = lis[1].get_text(strip=True)
+        # 面包屑结构：Home > Books > 类别 > 书名，lis[2] 才是真正的类别
+        if len(lis) >= 4:
+            category = lis[2].get_text(strip=True)
+        elif len(lis) == 3:
+            category = lis[2].get_text(strip=True)
 
     desc = None
     desc_header = soup.find("div", id="product_description")
@@ -167,8 +170,6 @@ def main():
                                      "page": page, "error": "fetch_failed"})
             log.error("列表页 %d 采集失败，终止", page)
             break
-        append_log(args.outdir, {"time": now_iso(), "url": url, "status": resp.status_code,
-                                 "page": page})
         page_items = parse_list_page(resp.text, url)
         new_count = 0
         for it in page_items:
@@ -177,6 +178,8 @@ def main():
                 seen.add(key)
                 all_items.append(it)
                 new_count += 1
+        append_log(args.outdir, {"time": now_iso(), "url": url, "status": resp.status_code,
+                                 "page": page, "item_count": len(page_items)})
         log.info("本页 %d 条，去重后新增 %d 条，累计 %d 条", len(page_items), new_count, len(all_items))
         time.sleep(args.interval)
 
@@ -192,8 +195,9 @@ def main():
                                      "error": "detail_fetch_failed"})
             log.warning("详情页失败，跳过: %s", url)
             continue
-        append_log(args.outdir, {"time": now_iso(), "url": url, "status": resp.status_code})
         detail = parse_detail_page(resp.text)
+        append_log(args.outdir, {"time": now_iso(), "url": url, "status": resp.status_code,
+                                 "item_count": 1})
         detail_rows.append({**it, **detail})
 
     # ---- 3) 保存 ----

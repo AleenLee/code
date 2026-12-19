@@ -25,15 +25,19 @@ spark = SparkSession.builder.appName("p01-realtime") \
     .config("spark.sql.session.timeZone", "UTC").getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
 
+# 消息结构（总说明 5.1）：event_id / event_time / source / event_type / payload(嵌套结构)
+payload_schema = T.StructType([
+    T.StructField("stock_code", T.StringType()),
+    T.StructField("quantity", T.IntegerType()),
+    T.StructField("customer_id", T.StringType()),
+    T.StructField("country", T.StringType()),
+])
 schema = T.StructType([
     T.StructField("event_id", T.StringType()),
     T.StructField("event_time", T.StringType()),
     T.StructField("source", T.StringType()),
     T.StructField("event_type", T.StringType()),
-    T.StructField("stock_code", T.StringType()),
-    T.StructField("quantity", T.IntegerType()),
-    T.StructField("customer_id", T.StringType()),
-    T.StructField("country", T.StringType()),
+    T.StructField("payload", payload_schema),
 ])
 
 raw = (
@@ -47,7 +51,16 @@ raw = (
 
 events = (
     raw.select(F.from_json(F.col("value").cast("string"), schema).alias("e"))
-    .select("e.*")
+    .select(
+        F.col("e.event_id").alias("event_id"),
+        F.col("e.event_time").alias("event_time"),
+        F.col("e.source").alias("source"),
+        F.col("e.event_type").alias("event_type"),
+        F.col("e.payload.stock_code").alias("stock_code"),
+        F.col("e.payload.quantity").alias("quantity"),
+        F.col("e.payload.customer_id").alias("customer_id"),
+        F.col("e.payload.country").alias("country"),
+    )
     .withColumn("ts", F.to_timestamp("event_time"))
     .filter("ts IS NOT NULL AND stock_code IS NOT NULL")
 )

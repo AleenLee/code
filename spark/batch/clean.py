@@ -65,5 +65,31 @@ interaction.write.mode("overwrite").parquet(
 # 5. 清洗后订单子集写 clean 层（供后续行为分析）
 clean.write.mode("overwrite").parquet("hdfs://namenode:9000/lab/p01/clean/orders")
 
+# 6. 汇总结果写入 MySQL batch_statistics（总说明 4.3：应用所需的汇总结果写入 MySQL）
+import pymysql
+
+conn = pymysql.connect(host="mysql", user="student", password="lab_student_only_2026",
+                       database="practicum", charset="utf8mb4", autocommit=False,
+                       ssl={"check_hostname": False})
+cur = conn.cursor()
+cur.execute("DELETE FROM batch_statistics WHERE dimension='overall'")
+cur.executemany(
+    "INSERT INTO batch_statistics(stat_date, dimension, dim_value, metric, value) VALUES(CURDATE(),'overall','-',%s,%s)",
+    [("interactions", n_interactions), ("users", n_users), ("items", n_items)],
+)
+# 按月订单数（全量，时间维度）
+monthly = (
+    clean.withColumn("month", F.date_format("InvoiceDate", "yyyy-MM"))
+    .groupBy("month").count().orderBy("month").collect()
+)
+cur.execute("DELETE FROM batch_statistics WHERE dimension='month'")
+cur.executemany(
+    "INSERT INTO batch_statistics(stat_date, dimension, dim_value, metric, value) VALUES(%s,'month',%s,'orders',%s)",
+    [(f"{r['month']}-01", r["month"], r["count"]) for r in monthly],
+)
+conn.commit()
+conn.close()
+print("BATCH_STATS_WRITTEN overall=3 month=", len(monthly))
+
 print("CLEAN_DONE")
 spark.stop()
