@@ -39,7 +39,10 @@ if os.path.exists(MODEL_PATH):
 # 启动时加载 NCF 模型（若已生成）
 NCF = None
 if os.path.exists(NCF_PATH):
-    from ..model.train_ncf import NeuMF
+    import sys
+    if PROJECT_ROOT not in sys.path:
+        sys.path.insert(0, PROJECT_ROOT)
+    from model.ncf_model import NeuMF
     ckpt = torch.load(NCF_PATH, map_location="cpu", weights_only=False)
     ncf = NeuMF(ckpt["num_users"], ckpt["num_items"], ckpt["embed_dim"],
                 ckpt["mlp_layers"], 0.0)
@@ -122,7 +125,6 @@ def recommend(customer_id: str = Query(...), k: int = Query(10, ge=1, le=50),
     if model == "popular":
         if MODEL is None:
             return {"customer_id": customer_id, "model": model, "items": [], "note": "模型未加载"}
-        popular = sorted(MODEL["user_items"].values(), key=len)[:0]  # 占位
         # 用全量购买次数统计热门（从 user_items 反推每个商品被购买的用户数）
         count = defaultdict(int)
         for items in MODEL["user_items"].values():
