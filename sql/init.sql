@@ -78,11 +78,23 @@ CREATE TABLE IF NOT EXISTS model_predictions (
     KEY idx_customer (customer_id)
 ) CHARACTER SET utf8mb4;
 
--- ============================================================
--- 写入第 4 步清洗统计结果（对答案：394960 / 4312 / 4017）
--- ============================================================
-DELETE FROM batch_statistics;
-INSERT INTO batch_statistics (stat_date, dimension, dim_value, metric, value) VALUES
-    (CURDATE(), 'overall', '-', 'interactions', 394960),
-    (CURDATE(), 'overall', '-', 'users', 4312),
-    (CURDATE(), 'overall', '-', 'items', 4017);
+-- 8. 爬虫商品目录（由 scripts/load_data.py 写入）
+CREATE TABLE IF NOT EXISTS products (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    title        VARCHAR(255),
+    price_gbp    DOUBLE,
+    star_rating  INT,
+    availability VARCHAR(64),
+    detail_url   VARCHAR(255),
+    upc          VARCHAR(64),
+    category     VARCHAR(64),
+    review_count INT,
+    collected_at DATETIME,
+    status       VARCHAR(16)
+) CHARACTER SET utf8mb4;
+
+-- 9. 实时窗口统计（回放演示用，独立表，不污染正式 realtime_statistics）
+CREATE TABLE IF NOT EXISTS realtime_demo_statistics LIKE realtime_statistics;
+
+-- 说明：batch_statistics 的统计数据由 Spark 批处理脚本 spark/batch/clean.py 在清洗时写入
+-- （overall 3 条 + month 13 条），不在此处硬编码写入。

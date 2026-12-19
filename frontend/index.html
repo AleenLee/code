@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>电商购买行为分析与商品推荐系统</title>
-  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <!-- 本地依赖（vendor/），离线可用；原 CDN: jsdelivr -->
+  <script src="vendor/vue.global.prod.js"></script>
+  <script src="vendor/echarts.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #333; }
@@ -99,11 +100,13 @@
 
       <!-- 购买行为分析 -->
       <div v-if="tab==='behavior'">
-        <div class="panel"><h2>按时间（月）的购买趋势</h2><div class="chart" ref="monthChart"></div></div>
+        <div class="panel"><h2>按时间（月）的购买趋势</h2><div class="chart" ref="monthChart"></div>
+          <div class="note">数据来源：全量 394,960 条清洗后订单。</div></div>
         <div class="charts-2">
           <div class="panel"><h2>购买订单数 Top 国家</h2><div class="chart" ref="countryChart"></div></div>
           <div class="panel"><h2>购买次数 Top 商品</h2><div class="chart" ref="itemChart"></div></div>
         </div>
+        <div class="note" style="margin-top:-8px;">Top 国家 / Top 商品基于按月抽样 2,990 条订单统计（business_data_orders 表）；按月趋势为全量统计。</div>
       </div>
 
       <!-- 实时监测 -->
