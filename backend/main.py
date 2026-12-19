@@ -225,10 +225,10 @@ def behavior():
                 "GROUP BY stock_code ORDER BY n DESC LIMIT 10"
             )
             top_items = cur.fetchall()
-            # 按月的购买统计（时间维度）
+            # 按月的购买统计（时间维度）：读全量月度统计（不抽样，来自 batch_statistics）
             cur.execute(
-                "SELECT DATE_FORMAT(invoice_date, '%Y-%m') AS month, COUNT(*) AS n, SUM(quantity) AS qty "
-                "FROM business_data_orders GROUP BY DATE_FORMAT(invoice_date, '%Y-%m') ORDER BY month"
+                "SELECT dim_value AS month, value AS n FROM batch_statistics "
+                "WHERE dimension='month' ORDER BY dim_value"
             )
             by_month = cur.fetchall()
     return {"by_country": countries, "top_items": top_items, "by_month": by_month}

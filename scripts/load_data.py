@@ -97,6 +97,17 @@ def main():
             (r.get("url"), t, r.get("status"), r.get("item_count"), r.get("error")),
         )
 
+    # 5. 全量月度购买统计（按月趋势用真实全量数据，不抽样）写进 batch_statistics
+    cur.execute("DELETE FROM batch_statistics WHERE dimension='month'")
+    monthly = full.groupby(full["InvoiceDate"].dt.to_period("M")).size()
+    for period, cnt in monthly.items():
+        cur.execute(
+            "INSERT INTO batch_statistics(stat_date, dimension, dim_value, metric, value) "
+            "VALUES(%s,'month',%s,'orders',%s)",
+            (str(period) + "-01", str(period), int(cnt)),
+        )
+    print("MONTHLY", len(monthly))
+
     c.commit()
     c.close()
     print("LOAD_DONE")
