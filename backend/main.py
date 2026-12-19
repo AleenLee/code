@@ -212,7 +212,7 @@ def products(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100
 
 @app.get("/api/statistics/behavior")
 def behavior():
-    """购买行为分析：按国家统计 + 按商品 Top-N。"""
+    """购买行为分析：按国家统计 + 按商品 Top-N + 按月时间维度。"""
     with connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -225,4 +225,10 @@ def behavior():
                 "GROUP BY stock_code ORDER BY n DESC LIMIT 10"
             )
             top_items = cur.fetchall()
-    return {"by_country": countries, "top_items": top_items}
+            # 按月的购买统计（时间维度）
+            cur.execute(
+                "SELECT DATE_FORMAT(invoice_date, '%Y-%m') AS month, COUNT(*) AS n, SUM(quantity) AS qty "
+                "FROM business_data_orders GROUP BY DATE_FORMAT(invoice_date, '%Y-%m') ORDER BY month"
+            )
+            by_month = cur.fetchall()
+    return {"by_country": countries, "top_items": top_items, "by_month": by_month}

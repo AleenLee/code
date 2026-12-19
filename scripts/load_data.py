@@ -10,7 +10,7 @@ import pymysql
 
 def conn():
     return pymysql.connect(
-        host="127.0.0.1", port=13316, user="student",
+        host="127.0.0.1", port=23306, user="student",
         password="lab_student_only_2026", database="practicum",
         charset="utf8mb4", ssl={"check_hostname": False},
     )
@@ -37,23 +37,35 @@ def main():
             id INT AUTO_INCREMENT PRIMARY KEY,
             title VARCHAR(255), price_gbp DOUBLE, star_rating INT,
             availability VARCHAR(64), detail_url VARCHAR(255),
-            upc VARCHAR(64), category VARCHAR(64), review_count INT
+            upc VARCHAR(64), category VARCHAR(64), review_count INT,
+            collected_at DATETIME, status VARCHAR(16)
         ) CHARACTER SET utf8mb4
     """)
     cur.execute("DELETE FROM products")
+    # 兼容新字段：若 CSV 没有采集时间/状态列则留空
+    has_ct = "collected_at" in books.columns
+    has_st = "status" in books.columns
     for _, r in books.iterrows():
         extra = dmap.get(r["title"], {})
+        ct = None
+        if has_ct:
+            ct = str(r["collected_at"]).replace("T", " ").replace("Z", "")
         cur.execute(
-            "INSERT INTO products(title, price_gbp, star_rating, availability, detail_url, upc, category, review_count) "
-            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO products(title, price_gbp, star_rating, availability, detail_url, upc, category, review_count, collected_at, status) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (r["title"], r["price_gbp"], r["star_rating"], r["availability"],
-             r["detail_url"], extra.get("upc"), extra.get("category"), extra.get("review_count")),
+             r["detail_url"], extra.get("upc"), extra.get("category"), extra.get("review_count"),
+             ct, (r["status"] if has_st else None)),
         )
     c.commit()
     print("PRODUCTS", len(books))
 
-    # 2. 清洗后订单子集（前 2000 条，供行为分析）
-    orders = pd.read_parquet("data/feature/orders_local/").head(2000)
+    # 2. 清洗后订单子集（按时间分层抽样 3000 条，覆盖全年各月，供行为分析）
+    full = pd.read_parquet("data/feature/orders_local/")
+    full["InvoiceDate"] = pd.to_datetime(full["InvoiceDate"], errors="coerce")
+    full = full.dropna(subset=["InvoiceDate"]).sort_values("InvoiceDate")
+    # 每月抽 ~230 条，保证按月趋势图有数据
+    orders = full.groupby(full["InvoiceDate"].dt.to_period("M")).head(230).reset_index(drop=True)
     cur.execute("DELETE FROM business_data_orders")
     for _, r in orders.iterrows():
         cur.execute(

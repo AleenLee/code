@@ -100,6 +100,8 @@ def parse_list_page(html, page_url):
             "star_rating": star,
             "availability": availability,
             "detail_url": detail_url,
+            "collected_at": now_iso(),   # 采集时间（UTC）
+            "status": "ok",              # 采集状态（ok/fail）
         })
     return items
 
@@ -200,7 +202,8 @@ def main():
     detail_csv = os.path.join(args.outdir, "books_detail.csv")
     detail_json = os.path.join(args.outdir, "books_detail.json")
 
-    list_fields = ["title", "price_gbp", "star_rating", "availability", "detail_url"]
+    list_fields = ["title", "price_gbp", "star_rating", "availability", "detail_url",
+                   "collected_at", "status"]
     with open(list_csv, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=list_fields)
         w.writeheader()

@@ -74,7 +74,7 @@
         <div class="panel">
           <h2>爬虫采集商品目录 <span class="tag">共 {{ products.length }} 条</span></h2>
           <table>
-            <thead><tr><th>商品名称</th><th>价格(£)</th><th>星级</th><th>库存</th><th>类别</th><th>详情链接</th></tr></thead>
+            <thead><tr><th>商品名称</th><th>价格(£)</th><th>星级</th><th>库存</th><th>类别</th><th>采集时间</th><th>采集状态</th><th>详情链接</th></tr></thead>
             <tbody>
               <tr v-for="p in pagedProducts" :key="p.id">
                 <td>{{ p.title }}</td>
@@ -82,6 +82,8 @@
                 <td><span class="stars">{{ stars(p.star_rating) }}</span></td>
                 <td>{{ p.availability }}</td>
                 <td>{{ p.category || '-' }}</td>
+                <td>{{ p.collected_at ? String(p.collected_at).slice(0,19) : '-' }}</td>
+                <td>{{ p.status || '-' }}</td>
                 <td><a :href="p.detail_url" target="_blank" style="color:#2563eb;">查看</a></td>
               </tr>
             </tbody>
@@ -97,6 +99,7 @@
 
       <!-- 购买行为分析 -->
       <div v-if="tab==='behavior'">
+        <div class="panel"><h2>按时间（月）的购买趋势</h2><div class="chart" ref="monthChart"></div></div>
         <div class="charts-2">
           <div class="panel"><h2>购买订单数 Top 国家</h2><div class="chart" ref="countryChart"></div></div>
           <div class="panel"><h2>购买次数 Top 商品</h2><div class="chart" ref="itemChart"></div></div>
@@ -148,6 +151,19 @@
       <!-- 模型分析 -->
       <div v-if="tab==='model'">
         <div class="panel"><h2>模型评价指标对比（K=10）</h2><div class="chart" ref="modelChart"></div></div>
+        <div class="panel">
+          <h2>训练记录</h2>
+          <table>
+            <thead><tr><th>模型</th><th>K</th><th>Recall@10</th><th>Precision@10</th><th>NDCG@10</th><th>训练时间</th></tr></thead>
+            <tbody>
+              <tr v-for="m in metrics" :key="m.model_name">
+                <td>{{ m.model_name }}</td><td>{{ m.k }}</td>
+                <td>{{ m.recall }}</td><td>{{ m.precision }}</td><td>{{ m.ndcg }}</td>
+                <td>{{ m.trained_at ? String(m.trained_at).slice(0,19) : '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- 系统说明 -->
@@ -180,7 +196,7 @@
           products: [],
           productPage: 1,
           pageSize: 20,
-          behavior: { by_country: [], top_items: [] },
+          behavior: { by_country: [], top_items: [], by_month: [] },
           cid: "12346",
           recModel: "itemcf",
           rec: null,
@@ -256,6 +272,15 @@
         },
         renderBehavior() {
           if (!this.$refs.countryChart) return;
+          if (this.$refs.monthChart) {
+            const mc = echarts.init(this.$refs.monthChart);
+            mc.setOption({
+              tooltip: { trigger: "axis" },
+              xAxis: { type: "category", data: this.behavior.by_month.map(m => m.month) },
+              yAxis: { type: "value" },
+              series: [{ type: "line", data: this.behavior.by_month.map(m => m.n), smooth: true, areaStyle: {}, itemStyle: { color: "#2563eb" } }],
+            });
+          }
           const cc = echarts.init(this.$refs.countryChart);
           cc.setOption({
             tooltip: {},
