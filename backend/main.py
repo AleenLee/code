@@ -148,8 +148,7 @@ def realtime_demo(limit: int = Query(30, ge=1, le=500)):
 # ---- 回放演示：点一下往 Kafka 发一小批历史事件，Streaming 立刻算一批（不等5分钟）----
 REPLAY_STATE_FILE = os.path.join(PROJECT_ROOT, "data", "replay_cursor.json")
 REPLAY_TOPIC = "p01_replay_demo"
-REPLAY_CHECKPOINT = "/checkpoints/p01_replay_demo_v3"
-REPLAY_BATCH = 3000  # 每次回放 3000 条
+REPLAY_BATCH = 3000  # 每次回放 3000 条（checkpoint 每次用时间戳新建，见 replay_demo 接口）
 
 
 def _docker_compose(*args):
@@ -167,8 +166,13 @@ def _docker_compose(*args):
 
 @app.post("/api/realtime/replay")
 def replay_demo():
-    """回放演示：从 events.jsonl 发一批到 Kafka，Streaming availableNow 立刻统计一批窗口。"""
+    """回放演示：重建 demo topic → 发一批 3000 条 → Streaming availableNow 立刻统计一批窗口。
+
+    每次点按钮都重建 topic（只保留本批 3000 条），避免 topic 越攒越大导致重读超时；
+    每次用新的 checkpoint 路径，避免旧 offset 状态冲突。
+    """
     import json
+    import time
 
     # 读游标（发到第几条了）
     cursor = 0
@@ -176,18 +180,30 @@ def replay_demo():
         with open(REPLAY_STATE_FILE, encoding="utf-8") as f:
             cursor = json.load(f).get("offset", 0)
 
+    kafka = ("exec", "-T", "kafka", "/opt/kafka/bin/kafka-topics.sh",
+             "--bootstrap-server", "kafka:9092")
+
+    # 0) 重建 demo topic（只保留本批，保证每次只读 3000 条、速度恒定）
+    _docker_compose(*kafka, "--delete", "--topic", REPLAY_TOPIC)
+    time.sleep(2)
+    r0 = _docker_compose(*kafka, "--create", "--topic", REPLAY_TOPIC,
+                         "--partitions", "1", "--replication-factor", "1")
+    if r0.returncode != 0 and "already exists" not in (r0.stderr or ""):
+        return {"ok": False, "stage": "topic", "error": r0.stderr[-300:]}
+
     # 1) Producer 发一批（offset 从游标开始）
     r1 = _docker_compose("exec", "-T", "workspace", "python3", "/lab/p01/replay.py",
                          "--topic", REPLAY_TOPIC, "--offset", str(cursor), "--limit", str(REPLAY_BATCH))
     if r1.returncode != 0:
         return {"ok": False, "stage": "produce", "error": r1.stderr[-500:]}
 
-    # 2) Streaming availableNow 消费新的这批，立刻算完（写独立演示表，不污染正式数据）
+    # 2) Streaming availableNow 消费本批（全新 checkpoint 路径），立刻算完
+    ckpt = f"/checkpoints/p01_replay_demo_{int(time.time())}"
     r2 = _docker_compose("exec", "-T", "workspace", "/opt/spark/bin/spark-submit",
                          "--master", "local[2]", "--driver-memory", "1g",
                          "--conf", "spark.sql.shuffle.partitions=2",
                          "/lab/p01/realtime.py", REPLAY_TOPIC,
-                         "--checkpoint", REPLAY_CHECKPOINT,
+                         "--checkpoint", ckpt,
                          "--table", "realtime_demo_statistics")
     if r2.returncode != 0:
         return {"ok": False, "stage": "stream", "error": r2.stderr[-500:]}
