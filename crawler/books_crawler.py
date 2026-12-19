@@ -221,6 +221,16 @@ def main():
     with open(detail_json, "w", encoding="utf-8") as f:
         json.dump(detail_rows, f, ensure_ascii=False, indent=2)
 
+    # ---- 4) 按课程命名规范额外输出一份带时间戳副本（source_YYYYMMDD_HHMM.csv）----
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M")
+    norm_src = os.path.join(args.outdir, f"source_{ts}.csv")
+    with open(norm_src, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=list_fields)
+        w.writeheader()
+        for it in all_items:
+            w.writerow({k: it.get(k) for k in list_fields})
+    log.info("规范命名副本 -> %s", norm_src)
+
     log.info("完成：列表去重 %d 条 -> %s", len(all_items), list_csv)
     log.info("完成：详情 %d 条 -> %s", len(detail_rows), detail_csv)
     log.info("采集日志 -> %s", os.path.join(args.outdir, "collect_log.jsonl"))
