@@ -8,5 +8,6 @@ data/sample/*.zip
 data/sample/*.xlsx
 data/sample/online_retail_year1.csv
 data/feature/
+data/replay_cursor.json
 model/artifacts/*
 !model/artifacts/.gitkeep
