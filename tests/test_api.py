@@ -33,16 +33,21 @@ def main():
     ov = get("/overview")
     ok &= check("overview", all(bool(ov.get(k)) for k in ("interactions", "users", "items")),
                 f"interactions={ov.get('interactions')} users={ov.get('users')} items={ov.get('items')}")
-    # 2. 商品目录
-    p = get("/data/products?page=1&page_size=2")
+    # 2. 商品目录（含类别校验：详情 50 条应有真实类别，不是全 "Books"）
+    p = get("/data/products?page=1&page_size=1000")
+    items = p.get("items", [])
+    cats = {it.get("category") for it in items if it.get("category")}
     ok &= check("products", p.get("total") == 1000, f"total={p.get('total')}")
+    ok &= check("product_category", "Books" not in cats and len(cats) > 1,
+                f"有类别的商品 {len(cats)} 种（如 {list(cats)[:3]}），无 'Books'")
     # 3. 行为分析
     b = get("/statistics/behavior")
     ok &= check("behavior", len(b.get("by_country", [])) > 0 and len(b.get("by_month", [])) > 0,
                 f"countries={len(b.get('by_country', []))} months={len(b.get('by_month', []))}")
-    # 4. 模型指标
+    # 4. 模型指标（三模型 popular/itemcf/ncf 都要在）
     m = get("/model/metrics")
-    ok &= check("model_metrics", len(m) >= 2, f"models={[x['model_name'] for x in m]}")
+    models = {x["model_name"] for x in m}
+    ok &= check("model_metrics", {"popular", "itemcf", "ncf"} <= models, f"models={sorted(models)}")
     # 5. 实时窗口
     rt = get("/statistics/realtime?limit=3")
     ok &= check("realtime", len(rt) > 0, f"returned={len(rt)}")
