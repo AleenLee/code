@@ -94,7 +94,7 @@ def batch_statistics():
 
 @app.get("/api/statistics/realtime")
 def realtime_statistics(limit: int = Query(50, ge=1, le=500)):
-    """实时窗口统计结果（按时间倒序）。"""
+    """实时窗口统计结果（按时间倒序，返回最新 limit 条）。"""
     with connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -104,11 +104,36 @@ def realtime_statistics(limit: int = Query(50, ge=1, le=500)):
     return rows
 
 
-@app.get("/api/statistics/realtime/demo")
-def realtime_demo(limit: int = Query(30, ge=1, le=500)):
-    """回放演示的窗口统计（独立表，不污染正式数据）。"""
+@app.get("/api/statistics/realtime/meta")
+def realtime_meta():
+    """实时窗口总览：正式表总数 + 演示表总数 + 时间范围。"""
     with connect() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n, MIN(window_start) AS mn, MAX(window_start) AS mx FROM realtime_statistics")
+            a = cur.fetchone()
+            try:
+                cur.execute("SELECT COUNT(*) AS n FROM realtime_demo_statistics")
+                b = cur.fetchone()
+                demo_n = b["n"]
+            except Exception:
+                demo_n = 0
+    return {
+        "total": a["n"], "min_time": str(a["mn"]) if a["mn"] else None,
+        "max_time": str(a["mx"]) if a["mx"] else None,
+        "demo_total": demo_n,
+    }
+
+
+@app.get("/api/statistics/realtime/demo")
+def realtime_demo(limit: int = Query(30, ge=1, le=500)):
+    """回放演示的窗口统计（独立表，不污染正式数据）。返回最新 limit 条 + 总数。"""
+    with connect() as conn:
+        with conn.cursor() as cur:
+            try:
+                cur.execute("SELECT COUNT(*) AS n FROM realtime_demo_statistics")
+                total = cur.fetchone()["n"]
+            except Exception:
+                total = 0
             try:
                 cur.execute(
                     "SELECT * FROM realtime_demo_statistics ORDER BY window_start DESC LIMIT %s",
@@ -117,7 +142,7 @@ def realtime_demo(limit: int = Query(30, ge=1, le=500)):
                 rows = cur.fetchall()
             except Exception:
                 rows = []
-    return {"items": rows, "count": len(rows)}
+    return {"items": rows, "count": len(rows), "total": total}
 
 
 # ---- 回放演示：点一下往 Kafka 发一小批历史事件，Streaming 立刻算一批（不等5分钟）----

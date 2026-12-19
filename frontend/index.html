@@ -110,6 +110,9 @@
       <div v-if="tab==='realtime'">
         <div class="panel">
           <h2>实时窗口统计 <span class="tag">历史事件回放</span></h2>
+          <div class="muted" style="margin-bottom:10px;">
+            共 <b>{{ meta.total }}</b> 个窗口（{{ meta.min_time ? String(meta.min_time).slice(0,16) : '-' }} ~ {{ meta.max_time ? String(meta.max_time).slice(0,16) : '-' }}），下表按时间倒序显示<b>最新 {{ realtime.length }} 个</b>
+          </div>
           <table>
             <thead><tr><th>窗口开始</th><th>窗口结束</th><th>订单数</th><th>最热商品</th></tr></thead>
             <tbody>
@@ -119,7 +122,7 @@
               </tr>
             </tbody>
           </table>
-          <div class="note">数据来自 UCI 历史交易回放（39.5万条全量回放，13666个窗口），非真实实时采集。</div>
+          <div class="note">数据来自 UCI 历史交易回放（39.5万条全量回放），非真实实时采集。</div>
         </div>
         <div class="panel">
           <h2>回放演示 <span class="tag">点一下，实时算一批</span></h2>
@@ -127,7 +130,7 @@
             <button @click="doReplayDemo" :disabled="replaying">{{ replaying ? '回放中...' : '回放演示（发 3000 条 → 实时统计）' }}</button>
             <span class="muted" style="margin-left:12px;" v-if="replayMsg">{{ replayMsg }}</span>
           </div>
-          <div class="muted" v-if="demoItems.length">演示表已有 <b>{{ demoCount }}</b> 个窗口（每次点按钮新增一批）</div>
+          <div class="muted" v-if="demoTotal">演示表累计 <b>{{ demoTotal }}</b> 个窗口（每次点按钮新增一批；下表显示最新 {{ demoItems.length }} 个）</div>
           <table v-if="demoItems.length" style="margin-top:10px;">
             <thead><tr><th>窗口开始</th><th>窗口结束</th><th>订单数</th><th>最热商品</th></tr></thead>
             <tbody>
@@ -222,6 +225,8 @@
           replayMsg: "",
           demoItems: [],
           demoCount: 0,
+          demoTotal: 0,
+          meta: { total: 0, min_time: null, max_time: null },
         };
       },
       computed: {
@@ -249,9 +254,11 @@
         },
         async loadDemo() {
           try {
+            this.meta = await this.fetchJSON("/statistics/realtime/meta");
             const d = await this.fetchJSON("/statistics/realtime/demo?limit=30");
             this.demoItems = d.items || [];
             this.demoCount = d.count || 0;
+            this.demoTotal = d.total || 0;
           } catch (e) { /* 演示表可能还没建 */ }
         },
         async doReplayDemo() {
