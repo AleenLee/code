@@ -18,6 +18,7 @@ from pyspark.sql import Window
 parser = argparse.ArgumentParser()
 parser.add_argument("topic", default="p01_ecommerce_events")
 parser.add_argument("--checkpoint", default="/checkpoints/p01_realtime")
+parser.add_argument("--table", default="realtime_statistics", help="写哪个结果表（回放演示用独立表）")
 args = parser.parse_args()
 
 spark = SparkSession.builder.appName("p01-realtime") \
@@ -87,7 +88,7 @@ def save_batch(frame, batch_id):
     with connect() as conn:
         with conn.cursor() as cursor:
             cursor.executemany(
-                "INSERT INTO realtime_statistics(window_start, window_end, order_count, top_item) "
+                f"INSERT INTO {args.table}(window_start, window_end, order_count, top_item) "
                 "VALUES(%s,%s,%s,%s) ON DUPLICATE KEY UPDATE order_count=VALUES(order_count), top_item=VALUES(top_item)",
                 [(r.window_start, r.window_end, r.order_count, r.top_item) for r in rows],
             )

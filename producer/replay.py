@@ -20,9 +20,11 @@ def main():
     parser.add_argument("--events", default="/lab/p01/events.jsonl", help="事件流文件")
     parser.add_argument("--topic", default="p01_ecommerce_events", help="Kafka Topic")
     parser.add_argument("--limit", type=int, default=0, help="回放条数上限，0=全部")
+    parser.add_argument("--offset", type=int, default=0, help="从第几条开始发（分批续发用）")
     args = parser.parse_args()
 
-    lines = Path(args.events).read_text(encoding="utf-8").splitlines()
+    all_lines = Path(args.events).read_text(encoding="utf-8").splitlines()
+    lines = all_lines[args.offset:]
     if args.limit:
         lines = lines[: args.limit]
 

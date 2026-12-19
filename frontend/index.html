@@ -119,7 +119,25 @@
               </tr>
             </tbody>
           </table>
-          <div class="note">数据来自 UCI 历史交易回放，非真实实时采集。</div>
+          <div class="note">数据来自 UCI 历史交易回放（39.5万条全量回放，13666个窗口），非真实实时采集。</div>
+        </div>
+        <div class="panel">
+          <h2>回放演示 <span class="tag">点一下，实时算一批</span></h2>
+          <div style="margin-bottom:12px;">
+            <button @click="doReplayDemo" :disabled="replaying">{{ replaying ? '回放中...' : '回放演示（发 3000 条 → 实时统计）' }}</button>
+            <span class="muted" style="margin-left:12px;" v-if="replayMsg">{{ replayMsg }}</span>
+          </div>
+          <div class="muted" v-if="demoItems.length">演示表已有 <b>{{ demoCount }}</b> 个窗口（每次点按钮新增一批）</div>
+          <table v-if="demoItems.length" style="margin-top:10px;">
+            <thead><tr><th>窗口开始</th><th>窗口结束</th><th>订单数</th><th>最热商品</th></tr></thead>
+            <tbody>
+              <tr v-for="r in demoItems" :key="r.window_start">
+                <td>{{ r.window_start }}</td><td>{{ r.window_end }}</td>
+                <td>{{ r.order_count }}</td><td>{{ r.top_item || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="note">演示：Producer 发一批历史事件到 Kafka → Structured Streaming 立刻消费 → 写演示结果表（不污染正式数据）。</div>
         </div>
       </div>
 
@@ -200,6 +218,10 @@
           cid: "12346",
           recModel: "itemcf",
           rec: null,
+          replaying: false,
+          replayMsg: "",
+          demoItems: [],
+          demoCount: 0,
         };
       },
       computed: {
@@ -222,7 +244,32 @@
             if (t === "overview") { this.renderPrice(); this.renderStar(); this.renderTrend(); }
             if (t === "behavior") this.renderBehavior();
             if (t === "model") this.renderModel();
+            if (t === "realtime") this.loadDemo();
           });
+        },
+        async loadDemo() {
+          try {
+            const d = await this.fetchJSON("/statistics/realtime/demo?limit=30");
+            this.demoItems = d.items || [];
+            this.demoCount = d.count || 0;
+          } catch (e) { /* 演示表可能还没建 */ }
+        },
+        async doReplayDemo() {
+          this.replaying = true;
+          this.replayMsg = "正在回放：发 3000 条到 Kafka，Streaming 实时统计中...";
+          try {
+            const r = await fetch(API + "/realtime/replay", { method: "POST" });
+            const d = await r.json();
+            if (d.ok) {
+              this.replayMsg = "✓ 回放完成：本次发 " + d.produced + " 条，演示表窗口共 " + d.demo_windows + " 个";
+              await this.loadDemo();
+            } else {
+              this.replayMsg = "回放失败：" + (d.error || d.stage || "未知");
+            }
+          } catch (e) {
+            this.replayMsg = "请求失败：" + e;
+          }
+          this.replaying = false;
         },
         async loadAll() {
           this.overview = await this.fetchJSON("/overview");

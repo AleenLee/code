@@ -104,6 +104,83 @@ def realtime_statistics(limit: int = Query(50, ge=1, le=500)):
     return rows
 
 
+@app.get("/api/statistics/realtime/demo")
+def realtime_demo(limit: int = Query(30, ge=1, le=500)):
+    """回放演示的窗口统计（独立表，不污染正式数据）。"""
+    with connect() as conn:
+        with conn.cursor() as cur:
+            try:
+                cur.execute(
+                    "SELECT * FROM realtime_demo_statistics ORDER BY window_start DESC LIMIT %s",
+                    (limit,),
+                )
+                rows = cur.fetchall()
+            except Exception:
+                rows = []
+    return {"items": rows, "count": len(rows)}
+
+
+# ---- 回放演示：点一下往 Kafka 发一小批历史事件，Streaming 立刻算一批（不等5分钟）----
+REPLAY_STATE_FILE = os.path.join(PROJECT_ROOT, "data", "replay_cursor.json")
+REPLAY_TOPIC = "p01_replay_demo"
+REPLAY_CHECKPOINT = "/checkpoints/p01_replay_demo"
+REPLAY_BATCH = 3000  # 每次回放 3000 条
+
+
+def _docker_compose(*args):
+    """在 bigdata-lab 目录跑 docker compose 命令（回放演示用）。"""
+    import subprocess
+    lab = os.path.join(os.path.dirname(PROJECT_ROOT), "bigdata-lab")
+    cmd = ["docker", "compose", "--project-directory", lab,
+           "-f", os.path.join(lab, "compose.yaml"),
+           "-f", os.path.join(lab, "compose.host.yaml"),
+           "-p", "bdprac-20261206", "--profile", "streaming"] + list(args)
+    env = dict(os.environ)
+    env["MSYS_NO_PATHCONV"] = "1"
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=env)
+
+
+@app.post("/api/realtime/replay")
+def replay_demo():
+    """回放演示：从 events.jsonl 发一批到 Kafka，Streaming availableNow 立刻统计一批窗口。"""
+    import json
+
+    # 读游标（发到第几条了）
+    cursor = 0
+    if os.path.exists(REPLAY_STATE_FILE):
+        with open(REPLAY_STATE_FILE, encoding="utf-8") as f:
+            cursor = json.load(f).get("offset", 0)
+
+    # 1) Producer 发一批（offset 从游标开始）
+    r1 = _docker_compose("exec", "-T", "workspace", "python3", "/lab/p01/replay.py",
+                         "--topic", REPLAY_TOPIC, "--offset", str(cursor), "--limit", str(REPLAY_BATCH))
+    if r1.returncode != 0:
+        return {"ok": False, "stage": "produce", "error": r1.stderr[-500:]}
+
+    # 2) Streaming availableNow 消费新的这批，立刻算完（写独立演示表，不污染正式数据）
+    r2 = _docker_compose("exec", "-T", "workspace", "/opt/spark/bin/spark-submit",
+                         "--master", "local[2]", "--driver-memory", "1g",
+                         "--conf", "spark.sql.shuffle.partitions=2",
+                         "/lab/p01/realtime.py", REPLAY_TOPIC,
+                         "--checkpoint", REPLAY_CHECKPOINT,
+                         "--table", "realtime_demo_statistics")
+    if r2.returncode != 0:
+        return {"ok": False, "stage": "stream", "error": r2.stderr[-500:]}
+
+    # 3) 游标前进
+    new_cursor = cursor + REPLAY_BATCH
+    os.makedirs(os.path.dirname(REPLAY_STATE_FILE), exist_ok=True)
+    with open(REPLAY_STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump({"offset": new_cursor}, f)
+
+    # 4) 返回演示窗口数（前端刷新用）
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM realtime_demo_statistics")
+            n = cur.fetchone()["n"]
+    return {"ok": True, "produced": REPLAY_BATCH, "offset": new_cursor, "demo_windows": n}
+
+
 @app.get("/api/model/metrics")
 def model_metrics():
     """模型评价指标。"""
